@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Tetris AI Learning Project</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Strict Color Palette */
+    --bg-main: #1E1E1E;
+    --bg-panel: #2A2A2A;
+    --bg-ai: #111111;
+    
+    --text-main: #FFFFFF;
+    --text-dim: #B5B5B5;
+    --text-muted: #888888;
+    
+    /* Block Colors */
+    --c1: #2BBAA5;
+    --c2: #93D3AE;
+    --c3: #FAECB6;
+    --c4: #F9A822;
+    --c5: #F96635;
+
+    --font-retro: 'VT323', monospace;
+  }
+
+  /* Theme Toggle Classes */
+  body.theme-ai {
+    --bg-main: var(--bg-ai);
+    --bg-panel: #1a1a1a;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  
+  body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-retro);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-size: 18px;
+    transition: background 0.3s ease;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background: var(--bg-panel);
+    border-bottom: 4px solid #000;
+  }
+  
+  .logo { font-size: 28px; color: var(--text-main); text-transform: uppercase; }
+  
+  .header-controls { display: flex; gap: 15px; align-items: center; }
+  
+  select, button, input[type="range"] {
+    font-family: var(--font-retro);
+    font-size: 16px;
+    background: var(--bg-main);
+    color: var(--text-main);
+    border: 2px solid #000;
+    padding: 5px 10px;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  
+  button:hover { background: var(--text-muted); color: #000; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ── LAYOUT ── */
+  .dashboard {
+    display: grid;
+    grid-template-columns: 220px auto 300px;
+    gap: 15px;
+    padding: 15px;
+    flex: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 4px solid #000;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .panel-title {
+    font-size: 20px;
+    color: var(--text-dim);
+    border-bottom: 2px dashed var(--text-muted);
+    padding-bottom: 5px;
+    text-transform: uppercase;
+  }
+
+  /* ── LEFT PANEL (RETRO STATS) ── */
+  .stat-block { display: flex; flex-direction: column; gap: 2px; }
+  .stat-label { color: var(--text-muted); font-size: 16px; }
+  .stat-value { font-size: 28px; color: var(--text-main); }
+  
+  .next-piece-container {
+    width: 100px; height: 100px;
+    background: #000; border: 2px solid var(--text-muted);
+    position: relative;
+    margin-top: 10px;
+  }
+
+  /* ── CENTER (GAME BOARD) ── */
+  .center-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  canvas#tetris {
+    background: #000;
+    border: 6px solid #444;
+    border-radius: 2px;
+    image-rendering: pixelated;
+  }
+
+  .controls-row {
+    display: flex; gap: 10px; margin-top: 15px; width: 100%; justify-content: center;
+  }
+
+  /* ── RIGHT PANEL (AI DASHBOARD) ── */
+  .ai-dashboard {
+    opacity: 0.3; /* Dimmed when in human mode */
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .ai-dashboard.active { opacity: 1; pointer-events: auto; }
+
+  .progress-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .progress-track {
+    width: 100%; height: 12px; background: #000; border: 2px solid var(--text-muted);
+  }
+  .progress-fill { height: 100%; background: var(--c1); width: 0%; transition: width 0.2s; }
+
+  canvas#rewardChart {
+    width: 100%; height: 100px; background: #000; border: 2px solid var(--text-muted);
+  }
+
+  .log-container {
+    flex: 1; background: #000; border: 2px solid var(--text-muted);
+    padding: 8px; overflow-y: auto; max-height: 200px;
+  }
+  .log-entry { font-size: 14px; margin-bottom: 4px; border-bottom: 1px dashed #333; padding-bottom: 2px; }
+  .log-entry.info { color: var(--text-dim); }
+  .log-entry.good { color: var(--c2); }
+  .log-entry.bad { color: var(--c5); }
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Tetris AI Learner</div>
+  <div class="header-controls">
+    <select id="modeSelect" onchange="changeMode()">
+      <option value="human">Mode: Human Player</option>
+      <option value="ai_play">Mode: AI Play</option>
+      <option value="ai_train">Mode: AI Training</option>
+    </select>
+    <button onclick="toggleTheme()">Toggle Theme</button>
+    <span id="wsBadge" style="font-family:var(--font-retro);font-size:14px;color:var(--text-muted);border:2px solid #444;padding:4px 10px;text-transform:uppercase;">WS: OFFLINE</span>
+  </div>
+</header>
+
+<div class="dashboard">
+
+  <div class="panel">
+    <div class="panel-title">Game Stats</div>
+    <div class="stat-block">
+      <div class="stat-label">Score</div>
+      <div class="stat-value" id="statScore">0</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Level</div>
+      <div class="stat-value" id="statLevel">1</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Lines</div>
+      <div class="stat-value" id="statLines">0</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Next</div>
+      <canvas id="nextPieceCanvas" width="100" height="100" class="next-piece-container"></canvas>
+    </div>
+  </div>
+
+  <div class="center-panel">
+    <canvas id="tetris" width="300" height="600"></canvas>
+    <div class="controls-row">
+      <button id="btnStart" onclick="startGame()">Start</button>
+      <button id="btnPause" onclick="togglePause()" disabled>Pause</button>
+      <button onclick="resetGame()">Reset</button>
+    </div>
+    <div class="controls-row" style="margin-top:5px;">
+      <span style="color:var(--text-muted); font-size:16px;">Speed:</span>
+      <input type="range" id="speedSlider" min="1" max="10" value="5" oninput="updateSpeed(this.value)"/>
+    </div>
+  </div>
+
+  <div class="panel ai-dashboard" id="aiPanel">
+    <div class="panel-title">AI Telemetry</div>
+    
+    <div style="display:flex; justify-content:space-between;">
+      <div class="stat-block">
+        <div class="stat-label">Episode</div>
+        <div class="stat-value" id="statEpisode">0</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Reward</div>
+        <div class="stat-value" id="statReward">0</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+      <div class="stat-block"><div class="stat-label">Loss</div><div id="statLoss">-</div></div>
+      <div class="stat-block"><div class="stat-label">Q Max</div><div id="statQMax">-</div></div>
+      <div class="stat-block"><div class="stat-label">Memory</div><div id="statMemory">0</div></div>
+    </div>
+
+    <div style="display:flex;gap:8px;">
+      <button onclick="saveModel()">Save Model</button>
+      <button onclick="stopAI()">Stop AI</button>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="stat-label">Exploration Rate (ε): <span id="valEpsilon">1.00</span></div>
+      <div class="progress-track"><div class="progress-fill" id="barEpsilon" style="width:100%; background:var(--c4);"></div></div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="stat-label">Learning Progress</div>
+      <div class="progress-track"><div class="progress-fill" id="barProgress" style="width:0%;"></div></div>
+    </div>
+
+    <div class="stat-block">
+      <div class="stat-label">Reward History (Avg: <span id="statAvgReward">0</span>)</div>
+      <canvas id="rewardChart"></canvas>
+    </div>
+
+    <div class="stat-block" style="flex:1;">
+      <div class="stat-label">Decision Log</div>
+      <div class="log-container" id="logList"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── STYLES & CONFIG ─────────────────────────────────────────────────────────
+const COLS = 10, ROWS = 20, CELL = 30;
+const COLORS = {
+  C1: '#2BBAA5', C2: '#93D3AE', C3: '#FAECB6', C4: '#F9A822', C5: '#F96635'
+};
+
+const PIECES = {
+  I: { shape: [[1,1,1,1]], color: COLORS.C1 },
+  O: { shape: [[1,1],[1,1]], color: COLORS.C3 },
+  T: { shape: [[0,1,0],[1,1,1]], color: COLORS.C4 },
+  S: { shape: [[0,1,1],[1,1,0]], color: COLORS.C2 },
+  Z: { shape: [[1,1,0],[0,1,1]], color: COLORS.C5 },
+  J: { shape: [[1,0,0],[1,1,1]], color: COLORS.C1 },
+  L: { shape: [[0,0,1],[1,1,1]], color: COLORS.C4 },
+};
+const PIECE_KEYS = Object.keys(PIECES);
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let board, currentPiece, nextPiece;
+let score = 0, lines = 0, level = 1;
+let episode = 0, totalReward = 0, rewardHistory = [];
+let running = false, paused = false;
+let gameInterval = null;
+let restartTimer = null;
+let baseSpeed = 500, currentDelay = 500;
+let epsilon = 1.0;
+const EPSILON_DECAY = 0.99, EPSILON_MIN = 0.05;
+let stepReward = 0;
+
+let currentMode = 'human';
+
+// ─── THEME & MODE ────────────────────────────────────────────────────────────
+function toggleTheme() {
+  document.body.classList.toggle('theme-ai');
+}
+
+function changeMode() {
+  currentMode = document.getElementById('modeSelect').value;
+  const aiPanel = document.getElementById('aiPanel');
+  
+  if (currentMode === 'human') {
+    aiPanel.classList.remove('active');
+    document.body.classList.remove('theme-ai');
+    updateSpeed(5);
+  } else if (currentMode === 'ai_play') {
+    aiPanel.classList.add('active');
+    document.body.classList.add('theme-ai');
+    epsilon = 0;
+    updateEpsilonUI();
+    updateSpeed(8);
+  } else if (currentMode === 'ai_train') {
+    aiPanel.classList.add('active');
+    document.body.classList.add('theme-ai');
+    epsilon = 1.0;
+    updateEpsilonUI();
+    updateSpeed(10);
+  }
+  resetGame();
+}
+
+// ─── CORE ENGINE ─────────────────────────────────────────────────────────────
+function newBoard() { return Array.from({length:ROWS}, () => Array(COLS).fill(0)); }
+
+function randomPiece() {
+  const k = PIECE_KEYS[Math.floor(Math.random() * PIECE_KEYS.length)];
+  return { key: k, shape: PIECES[k].shape.map(r=>[...r]), color: PIECES[k].color, x: 3, y: 0 };
+}
+
+function rotate(shape) {
+  const r = shape.length, c = shape[0].length;
+  return Array.from({length:c}, (_,col) => Array.from({length:r}, (_,row) => shape[r-1-row][col]));
+}
+
+function valid(shape, x, y, b) {
+  for (let r=0;r<shape.length;r++)
+    for (let c=0;c<shape[r].length;c++)
+      if (shape[r][c]) {
+        const nr=r+y, nc=c+x;
+        if (nr<0||nr>=ROWS||nc<0||nc>=COLS||b[nr][nc]) return false;
+      }
+  return true;
+}
+
+function place(piece, b) {
+  const nb = b.map(r=>[...r]);
+  for (let r=0;r<piece.shape.length;r++)
+    for (let c=0;c<piece.shape[r].length;c++)
+      if (piece.shape[r][c]) nb[r+piece.y][c+piece.x] = piece.color;
+  return nb;
+}
+
+function clearLines(b) {
+  const cleared = b.filter(row => row.every(c=>c!==0));
+  const remaining = b.filter(row => !row.every(c=>c!==0));
+  const n = cleared.length;
+  const newB = [...Array.from({length:n},()=>Array(COLS).fill(0)), ...remaining];
+  return { board: newB, cleared: n };
+}
+
+// ─── AI LOGIC ────────────────────────────────────────────────────────────────
+function getFeatures(b) {
+  const heights = Array.from({length:COLS}, (_,c) => {
+    for (let r=0;r<ROWS;r++) if(b[r][c]) return ROWS-r;
+    return 0;
+  });
+  const maxH = Math.max(...heights);
+  const holes = b.reduce((sum,row,r) => sum + row.filter((c,ci) => !c && heights[ci] > ROWS-r).length, 0);
+  const bump = heights.slice(1).reduce((s,h,i)=>s+Math.abs(h-heights[i]),0);
+  return { maxH, holes, bump };
+}
+
+function bestMove(piece, b) {
+  let best = null, bestScore = -Infinity;
+  let shape = piece.shape;
+  for (let rot=0;rot<4;rot++) {
+    for (let x=-(shape[0].length);x<COLS+shape[0].length;x++) {
+      if (!valid(shape, x, 0, b)) continue;
+      let y=0;
+      while (valid(shape, x, y+1, b)) y++;
+      if (!valid(shape, x, y, b)) continue;
+      
+      const testB = place({...piece, shape, x, y}, b);
+      const { board: nb, cleared } = clearLines(testB);
+      const { maxH, holes, bump } = getFeatures(nb);
+      
+      const s = (cleared * 10) - (holes * 5) - (bump * 2) - maxH;
+      if (s > bestScore) { bestScore=s; best={shape:[...shape.map(r=>[...r])],x,y,cleared}; }
+    }
+    shape = rotate(shape);
+  }
+  return best;
+}
+
+// ─── GAME LOOP ───────────────────────────────────────────────────────────────
+function initGame() {
+  board = newBoard();
+  currentPiece = randomPiece();
+  nextPiece = randomPiece();
+  score = 0; lines = 0; level = 1; totalReward = 0; stepReward = 0;
+  updateStats();
+  render();
+  renderNext();
+}
+
+function startGame() {
+  if (running) return;
+  running = true; paused = false;
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnPause').disabled = false;
+  initGame();
+  logEntry('Session started.', 'info');
+  gameLoop();
+}
+
+function resetGame() {
+  running = false; paused = false;
+  backendAction = null; stateRequestPending = false;
+  clearTimeout(gameInterval);
+  clearTimeout(restartTimer);
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnPause').disabled = true;
+  document.getElementById('btnPause').textContent = 'Pause';
+  initGame();
+  
+  if(currentMode === 'ai_train') {
+    episode = 0; rewardHistory = [];
+    document.getElementById('statEpisode').textContent = '0';
+    updateChart();
+    epsilon = 1.0;
+    updateEpsilonUI();
+  }
+  logEntry('System reset.', 'info');
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('btnPause').textContent = paused ? 'Resume' : 'Pause';
+  if(!paused) gameLoop();
+}
+
+function updateSpeed(val) {
+  currentDelay = 1000 - (val * 98);
+  if(currentDelay < 20) currentDelay = 20;
+}
+
+function applyAIDecisionCost() {
+  stepReward -= 0.01;
+  totalReward -= 0.01;
+}
+
+function stepAI() {
+  if (wsAlive) {
+    if (!backendAction) {
+      if (!stateRequestPending) {
+        sendStateToBackend();
+        stateRequestPending = true;
+      }
+      return null;
+    }
+
+    const action = backendAction;
+    backendAction = null;
+    stateRequestPending = false;
+    applyAIDecisionCost();
+    if (action === 'left' && valid(currentPiece.shape, currentPiece.x-1, currentPiece.y, board)) currentPiece.x--;
+    if (action === 'right' && valid(currentPiece.shape, currentPiece.x+1, currentPiece.y, board)) currentPiece.x++;
+    if (action === 'rotate') {
+      const rotated = rotate(currentPiece.shape);
+      if (valid(rotated, currentPiece.x, currentPiece.y, board)) currentPiece.shape = rotated;
+    }
+    if (action === 'hard_drop') {
+      while (valid(currentPiece.shape, currentPiece.x, currentPiece.y+1, board)) currentPiece.y++;
+    }
+    return true;
+  }
+
+  applyAIDecisionCost();
+  let move;
+  if (currentMode === 'ai_train' && Math.random() < epsilon) {
+    let shape = currentPiece.shape;
+    const rot = Math.floor(Math.random()*4);
+    for(let i=0;i<rot;i++) shape=rotate(shape);
+    let validXs = [];
+    for(let x=0;x<COLS;x++) if(valid(shape,x,0,board)) validXs.push(x);
+    if (validXs.length===0) return false;
+    const x = validXs[Math.floor(Math.random()*validXs.length)];
+    let y=0; while(valid(shape,x,y+1,board)) y++;
+    move = {shape, x, y, cleared:0};
+    logEntry('AI explored random path.', 'info');
+  } else {
+    move = bestMove(currentPiece, board);
+    if(move && currentMode !== 'human' && Math.random() > 0.8) {
+      logEntry('AI computed optimal placement.', 'info');
+    }
+  }
+
+  if (!move) return false;
+
+  currentPiece.shape = move.shape;
+  currentPiece.x = move.x;
+  currentPiece.y = move.y;
+  return true;
+}
+
+function dropPiece() {
+  if (valid(currentPiece.shape, currentPiece.x, currentPiece.y + 1, board)) {
+    currentPiece.y++;
+    return true;
+  }
+
+  const before = getFeatures(board);
+  board = place(currentPiece, board);
+  const { board: nb, cleared } = clearLines(board);
+  board = nb;
+  const after = getFeatures(board);
+
+  if (currentMode !== 'human') {
+    const shapedReward = (cleared * cleared * 10)
+      + ((before.holes - after.holes) * 1.5)
+      + ((before.maxH - after.maxH) * 0.2)
+      + ((before.bump - after.bump) * 0.05);
+    stepReward += shapedReward;
+    totalReward += shapedReward;
+  }
+
+  if (cleared > 0) {
+    lines += cleared;
+    score += [0, 100, 300, 500, 800][cleared] * level;
+    level = Math.floor(lines / 10) + 1;
+    if(currentMode !== 'human') {
+      logEntry(`AI cleared ${cleared} line(s). Base reward +${cleared*cleared*10}`, 'good');
+    }
+  }
+
+  currentPiece = nextPiece;
+  nextPiece = randomPiece();
+  
+  updateStats();
+  renderNext();
+
+  if (!valid(currentPiece.shape, currentPiece.x, currentPiece.y, board)) {
+    return false;
+  }
+  return true;
+}
+
+function gameLoop() {
+  if (!running || paused) return;
+
+  let alive = true;
+
+  if (currentMode === 'human') {
+    alive = dropPiece();
+  } else {
+    alive = stepAI();
+    if (alive === null) {
+      render();
+      gameInterval = setTimeout(gameLoop, 20);
+      return;
+    }
+    if (alive) alive = dropPiece();
+  }
+
+  render();
+
+  if (!alive) {
+    handleGameOver();
+  } else {
+    gameInterval = setTimeout(gameLoop, currentDelay);
+  }
+}
+
+function handleGameOver() {
+  running = false;
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnPause').disabled = true;
+
+  if (currentMode !== 'human') {
+    const terminalReward = stepReward - 10;
+    totalReward -= 10;
+    if (wsAlive && currentMode === 'ai_train') {
+      ws.send(JSON.stringify({
+        type: 'episode_end', episode, score, lines,
+        reward: terminalReward, total_reward: totalReward
+      }));
+    }
+    stepReward = 0;
+    backendAction = null;
+    stateRequestPending = false;
+  }
+  
+  if (currentMode === 'ai_train') {
+    episode++;
+    rewardHistory.push(totalReward);
+    document.getElementById('statEpisode').textContent = episode;
+    logEntry(`Episode ${episode} ended. Total Reward: ${totalReward}`, totalReward > 0 ? 'good' : 'bad');
+    
+    epsilon = Math.max(EPSILON_MIN, epsilon * EPSILON_DECAY);
+    updateEpsilonUI();
+    updateChart();
+    
+    restartTimer = setTimeout(() => { startGame(); }, 500);
+  } else if (currentMode === 'ai_play') {
+    logEntry('AI Play session ended.', 'info');
+  }
+}
+
+// ─── INPUT (HUMAN) ───────────────────────────────────────────────────────────
+document.addEventListener('keydown', (e) => {
+  if (currentMode !== 'human' || !running || paused) return;
+  
+  if (e.key === 'ArrowLeft' && valid(currentPiece.shape, currentPiece.x-1, currentPiece.y, board)) {
+    currentPiece.x--; render();
+  } else if (e.key === 'ArrowRight' && valid(currentPiece.shape, currentPiece.x+1, currentPiece.y, board)) {
+    currentPiece.x++; render();
+  } else if (e.key === 'ArrowDown' && valid(currentPiece.shape, currentPiece.x, currentPiece.y+1, board)) {
+    currentPiece.y++; render();
+  } else if (e.key === 'ArrowUp') {
+    const r = rotate(currentPiece.shape);
+    if (valid(r, currentPiece.x, currentPiece.y, board)) {
+      currentPiece.shape = r; render();
+    }
+  }
+});
+
+// ─── RENDERING ───────────────────────────────────────────────────────────────
+const canvas = document.getElementById('tetris');
+const ctx = canvas.getContext('2d');
+
+function drawCell(ctx, x, y, color, size, offsetX = 0, offsetY = 0) {
+  const px = offsetX + x * size;
+  const py = offsetY + y * size;
+  ctx.fillStyle = color;
+  ctx.fillRect(px, py, size, size);
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px, py, size, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(px + 2, py + 2, size - 4, 3);
+  ctx.fillRect(px + 2, py + 2, 3, size - 4);
+}
+
+function render() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if(board) {
+    board.forEach((row, r) => row.forEach((c, ci) => {
+      if (c) drawCell(ctx, ci, r, c, CELL);
+    }));
+  }
+
+  if (currentPiece && running) {
+    currentPiece.shape.forEach((row, r) => row.forEach((c, ci) => {
+      if (c) drawCell(ctx, currentPiece.x + ci, currentPiece.y + r, currentPiece.color, CELL);
+    }));
+  }
+}
+
+function renderNext() {
+  const nc = document.getElementById('nextPieceCanvas');
+  const nctx = nc.getContext('2d');
+  nctx.fillStyle = '#000';
+  nctx.fillRect(0, 0, nc.width, nc.height);
+  
+  if (!nextPiece) return;
+  
+  const size = 20;
+  const offsetX = (nc.width - (nextPiece.shape[0].length * size)) / 2;
+  const offsetY = (nc.height - (nextPiece.shape.length * size)) / 2;
+  
+  nextPiece.shape.forEach((row, r) => row.forEach((c, ci) => {
+    if (c) drawCell(nctx, ci, r, nextPiece.color, size, offsetX, offsetY);
+  }));
+}
+
+// ─── UI & DASHBOARD UPDATES ──────────────────────────────────────────────────
+function updateStats() {
+  document.getElementById('statScore').textContent = score;
+  document.getElementById('statLevel').textContent = level;
+  document.getElementById('statLines').textContent = lines;
+  if(currentMode !== 'human') {
+    document.getElementById('statReward').textContent = totalReward.toFixed(1);
+  }
+}
+
+function updateEpsilonUI() {
+  document.getElementById('valEpsilon').textContent = epsilon.toFixed(2);
+  document.getElementById('barEpsilon').style.width = (epsilon * 100) + '%';
+  const progress = (1.0 - epsilon) / (1.0 - EPSILON_MIN) * 100;
+  document.getElementById('barProgress').style.width = progress + '%';
+}
+
+function logEntry(msg, type='info') {
+  if (currentMode === 'human') return;
+  const list = document.getElementById('logList');
+  const el = document.createElement('div');
+  el.className = `log-entry ${type}`;
+  el.textContent = `> ${msg}`;
+  list.insertBefore(el, list.firstChild);
+  if (list.children.length > 30) list.lastChild.remove();
+}
+
+function updateChart() {
+  const c = document.getElementById('rewardChart');
+  const ctx = c.getContext('2d');
+  const w = c.width = c.offsetWidth;
+  const h = c.height = c.offsetHeight;
+  
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,w,h);
+
+  if (rewardHistory.length === 0) return;
+
+  const maxPoints = 50;
+  const data = rewardHistory.slice(-maxPoints);
+  
+  const maxVal = Math.max(...data, 10);
+  const minVal = Math.min(...data, -10);
+  const range = maxVal - minVal;
+
+  const avg = Math.round(data.reduce((a,b)=>a+b,0) / data.length);
+  document.getElementById('statAvgReward').textContent = avg;
+
+  ctx.strokeStyle = '#2BBAA5';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  
+  data.forEach((val, i) => {
+    const x = (i / Math.max(1, data.length - 1)) * w;
+    const y = h - ((val - minVal) / range) * h;
+    if(i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  
+  ctx.stroke();
+}
+
+initGame();
+updateEpsilonUI();
+
+// ─── WEBSOCKET (BACKEND INTEGRATION) ─────────────────────────────────────────
+// Connects to your Python DQN backend at ws://localhost:8765
+// When connected: sends board state → receives best action from real neural net
+// When offline:   falls back to local heuristic (existing behaviour unchanged)
+
+let ws = null, wsAlive = false;
+let backendAction = null, stateRequestPending = false;
+
+function connectWS() {
+  try {
+    ws = new WebSocket('ws://localhost:8765');
+    setWsBadge('CONNECTING...', '#F9A822');
+
+    ws.onopen = () => {
+      wsAlive = true;
+      setWsBadge('WS: CONNECTED', '#93D3AE');
+      logEntry('Backend connected — real DQN active.', 'good');
+    };
+
+    ws.onclose = () => {
+      wsAlive = false;
+      backendAction = null;
+      stateRequestPending = false;
+      setWsBadge('WS: OFFLINE', '#888888');
+      logEntry('Backend disconnected — using local heuristic.', 'info');
+    };
+
+    ws.onerror = () => {
+      wsAlive = false;
+      backendAction = null;
+      stateRequestPending = false;
+      setWsBadge('WS: ERROR', '#F96635');
+    };
+
+    // Backend sends: { type:'action', shape:[[...]], x:N, y:N }
+    // OR:            { type:'stats', epsilon:N, loss:N }
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+
+        if (msg.type === 'action' && msg.action) {
+          stateRequestPending = false;
+          if (running && !paused && currentMode !== 'human') backendAction = msg.action;
+          if (msg.epsilon !== undefined) {
+            epsilon = msg.epsilon;
+            updateEpsilonUI();
+          }
+          if (msg.loss !== null && msg.loss !== undefined) {
+            logEntry(`Loss: ${msg.loss.toFixed(4)}  Q-max: ${(msg.q_max||0).toFixed(3)}`, 'info');
+            document.getElementById('statLoss').textContent = msg.loss.toFixed(4);
+          }
+          document.getElementById('statQMax').textContent = (msg.q_max || 0).toFixed(3);
+          document.getElementById('statMemory').textContent = msg.memory || 0;
+        }
+
+        if (msg.type === 'error') {
+          backendAction = null;
+          stateRequestPending = false;
+          logEntry(`Backend error: ${msg.message}`, 'bad');
+        }
+
+        if (msg.type === 'saved') {
+          logEntry(`Model saved after ${msg.episodes} episode(s).`, 'good');
+        }
+      } catch(err) { /* malformed message — ignore */ }
+    };
+
+  } catch(err) {
+    setWsBadge('WS: OFFLINE', '#888888');
+  }
+}
+
+function setWsBadge(text, color) {
+  const b = document.getElementById('wsBadge');
+  b.textContent = text;
+  b.style.color  = color;
+  b.style.borderColor = color;
+}
+
+function saveModel() {
+  if (!wsAlive) return logEntry('Cannot save: backend is offline.', 'bad');
+  ws.send(JSON.stringify({type: 'save'}));
+  logEntry('Save requested.', 'info');
+}
+
+function stopAI() {
+  running = false; paused = false;
+  clearTimeout(gameInterval);
+  clearTimeout(restartTimer);
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnPause').disabled = true;
+  logEntry('AI stopped.', 'info');
+}
+
+// Send current board state to Python backend on every AI step
+// Backend uses this to run the real neural network and reply with 'action'
+function sendStateToBackend() {
+  if (!wsAlive || !ws || ws.readyState !== 1) return;
+  const occupancyBoard = board.map(row => row.map(cell => cell ? 1 : 0));
+  const heights = Array.from({length: COLS}, (_, c) => {
+    for (let r = 0; r < ROWS; r++) if (board[r][c]) return ROWS - r;
+    return 0;
+  });
+  ws.send(JSON.stringify({
+    type        : 'state',
+    board       : occupancyBoard,
+    piece       : { key: currentPiece.key, shape: currentPiece.shape, x: currentPiece.x, y: currentPiece.y },
+    next_piece  : { key: nextPiece.key },
+    features    : {
+      heights,
+      max_height : Math.max(...heights),
+      holes      : board.reduce((s, row, r) => s + row.filter((c, ci) => !c && heights[ci] > ROWS - r).length, 0),
+      bumpiness  : heights.slice(1).reduce((s, h, i) => s + Math.abs(h - heights[i]), 0)
+    },
+    episode     : episode,
+    score       : score,
+    lines       : lines,
+    mode        : currentMode,
+    reward      : stepReward
+  }));
+  stepReward = 0;
+}
+
+// Hook into stepAI — send state before deciding move
+// If backend replies in time it overwrites the heuristic move via onmessage
+// Try to connect; retry every 5 seconds if offline
+connectWS();
+setInterval(() => { if (!wsAlive) connectWS(); }, 5000);
+</script>
+</body>
+</html>
